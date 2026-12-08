@@ -565,7 +565,7 @@ User B: POST /api/tap-luyen/community/import  →  clone toàn bộ KeHoachTapLu
 |---|---|---|
 | `CalendarView` | `#calendar` | Lịch tháng/tuần/ngày — gọi `/api/su-kien` |
 | `StudyGpaView` | `#study` | Môn học, GPA, bài tập deadline |
-| `ProjectsView` | `#projects` | Dự án, công việc, ca part-time — top bar gọn (tiêu đề `Dự án & Việc làm` + nút `+ Dự án` dạng pill); thẻ dự án dùng glassmorphism/dark bento (gradient, backdrop blur, viền trái màu phân loại), lương/địa chỉ ngày bắt đầu tối ưu, ẩn mô tả nếu rỗng; nút Sửa/Xóa thành 28×28px tròn; giữ logic state/API hiện có |
+| `ProjectsView` | `#projects` | Dự án, công việc, ca part-time — top bar gọn (tiêu đề `Dự án & Việc làm` + nút `+ Dự án` dạng pill); thẻ dự án theme-aware (sử dụng CSS vars `var(--card-bg)`, `var(--border-color)`, `var(--neu-card-shadow)`: nền trắng trong Light mode, tối trong Dark mode); nội dung badge/ngày bắt đầu tối ưu cho cả 2 chế độ; nút Sửa/Xóa 28×28px tròn, dùng `background: transparent` thay vì `rgba(255,255,255,0.1)` (gỡ bỏ hiệu ứng ánh sáng trắng lỗi); giữ logic state/API hiện có |
 | `WorkoutView` | `#workout` | Giáo án PPL, tập luyện, share code |
 | `MessagesView` | `#messages` | Chat 1-1 kiểu Messenger (2 cột) |
 | `TutorView` | `#tutors` | Danh sách gia sư/PT công khai |
@@ -711,6 +711,14 @@ Giữ nguyên logic `toggleTheme` và `logout`.
   - KPI card (Tổng Giờ Đã Làm, Lương Đã Kiếm Được, Lương Dự Kiến Toàn Ca, Ca Làm Tiếp Theo) hiện hiển thị số liệu chỉ dựa trên tháng được chọn thay vì tổng cộng tất cả các ca từ trước.
   - Logic tính toán được triển khai qua `useMemo` (`monthlyStats`) trong `ProjectsView.jsx`, lọc `projectShifts` bằng so sánh năm/tháng của trường `ngay_lam`.
   - Ca Làm Tiếp Theo vẫn hoạt động theo cùng nguyên tính tìm ca sắp tới tính từ thời điểm hiện tại nhưng chỉ xét trong tháng chọn.
+
+ * **12/08/2026** — **Fix ProjectsView để hỗ trợ cả Light Mode và Dark Mode** (`client/src/views/ProjectsView.jsx`):
+   - Thay thế `linear-gradient(145deg, rgba(30,41,59,0.75), rgba(15,23,42,0.9))` bằng `var(--card-bg)` → nền trắng `#ffffff` trong Light mode, tối `#161f30` trong Dark mode.
+   - Thay `border: 1px solid rgba(255,255,255,0.08)` bằng `1px solid var(--border-color)` → viền mảnh `#e2e8f0` (Light) / màu mịn (Dark).
+   - Thay `boxShadow` có hiệu ứng ánh sáng trắng `rgba(255,255,255,0.05) inset` bằng `var(--neu-card-shadow)` → đổ bóng Neumorphism phù hợp cả 2 chế độ.
+   - Thay `background: rgba(255,255,255,0.1)` của nút Sửa/Xóa bằng `background: transparent`, hover dùng `var(--bg-surface)` → gỡ bỏ hiệu ứng ánh sáng trắng loang lổ trên nút `+ Thêm Task` và badge.
+   - Giảm opacity badge từ `0.15` xuống `0.12` và tối màu text (ví dụ `#f59e0b` → `#d97706`) để chữ dễ đọc trên nền trắng Light mode.
+   - Cập nhật `AI_PROJECT_BRIEF.md` mục mô tả `ProjectsView`.
 
  * **11/26/2026** — **Thiết kế lại modal "Sự Kiện Trong Ngày" trong `client/src/views/CalendarView.jsx` + `client/src/index.css` (Neumorphism):**
    - **Fix lỗi hiển thị**: `onClick`/`title` bị đặt **ngoài thẻ div** của card → render thành text rác `onClick=title="..."` trên giao diện. Đưa vào đúng thuộc tính của thẻ card.

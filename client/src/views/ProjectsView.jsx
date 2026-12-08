@@ -652,7 +652,7 @@ export const ProjectsView = () => {
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "16px" }}>
               <h2 style={{ margin: 0, fontSize: "1.4rem", fontWeight: 800, color: "var(--text-main)", display: "flex", alignItems: "center", gap: "8px" }}>
                 Dự án & Việc làm
-                <span className="badge" style={{ backgroundColor: "var(--primary)", color: "#fff", fontSize: "0.75rem", padding: "2px 8px" }}>{duAns.length}</span>
+                <span className="badge" style={{ backgroundColor: "var(--primary)", color: "var(--text-muted)", fontSize: "0.75rem", padding: "2px 8px" }}>{duAns.length}</span>
               </h2>
               <button className="btn-primary" onClick={handleOpenProjectModal} style={{ padding: "7px 14px", fontSize: "13px", borderRadius: "999px" }}>
                 + Dự án
@@ -683,9 +683,9 @@ export const ProjectsView = () => {
                       key={da._id}
                       onClick={() => setSelectedProjectId(da._id)}
                       style={{
-                        background: "linear-gradient(145deg, rgba(30, 41, 59, 0.75), rgba(15, 23, 42, 0.9))",
+                        background: "var(--card-bg)",
                         backdropFilter: "blur(12px)",
-                        border: "1px solid rgba(255, 255, 255, 0.08)",
+                        border: "1px solid var(--border-color)",
                         borderLeft: `4px solid ${da.mau_sac || "var(--primary)"}`,
                         borderRadius: "16px",
                         padding: "16px",
@@ -695,7 +695,7 @@ export const ProjectsView = () => {
                         transition: "transform 0.2s ease, box-shadow 0.2s ease",
                         position: "relative",
                         cursor: "pointer",
-                        boxShadow: "0 8px 16px rgba(0,0,0,0.2), 0 0 0 1px rgba(255,255,255,0.05) inset"
+                        boxShadow: "var(--neu-card-shadow)"
                       }}
                     >
                       <div>
@@ -708,8 +708,8 @@ export const ProjectsView = () => {
                                 fontSize: "0.7rem",
                                 marginBottom: "6px",
                                 display: "inline-block",
-                                background: isPartTime ? "rgba(245, 158, 11, 0.15)" : isFullTime ? "rgba(59, 130, 246, 0.15)" : "rgba(139, 92, 246, 0.15)",
-                                color: isPartTime ? "#f59e0b" : isFullTime ? "#3b82f6" : "#8b5cf6"
+                                background: isPartTime ? "rgba(245, 158, 11, 0.12)" : isFullTime ? "rgba(59, 130, 246, 0.12)" : "rgba(139, 92, 246, 0.12)",
+                                color: isPartTime ? "#d97706" : isFullTime ? "#1d4ed8" : "#6d28d9"
                               }}
                             >
                               {isPartTime ? "🏪 Việc Part-time" : isFullTime ? "🏢 Công việc chính" : "📁 Dự án tự do"}
@@ -725,7 +725,7 @@ export const ProjectsView = () => {
                               title="Chỉnh sửa dự án"
                               onClick={(e) => { e.stopPropagation(); handleOpenEditProjectModal(da) }}
                               style={{
-                                background: "rgba(255,255,255,0.1)",
+                                background: "transparent",
                                 border: "none",
                                 cursor: "pointer",
                                 color: "var(--text-muted)",
@@ -738,8 +738,8 @@ export const ProjectsView = () => {
                                 justifyContent: "center",
                                 transition: "background 0.2s, color 0.2s"
                               }}
-                              onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.2)"; e.currentTarget.style.color = "var(--primary)"; }}
-                              onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.1)"; e.currentTarget.style.color = "var(--text-muted)"; }}
+                              onMouseEnter={(e) => { e.currentTarget.style.background = "var(--bg-surface)"; e.currentTarget.style.color = "var(--primary)"; }}
+                              onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "var(--text-muted)"; }}
                             >
                               ✏️
                             </button>
@@ -749,7 +749,7 @@ export const ProjectsView = () => {
                               title="Xóa dự án"
                               onClick={(e) => { e.stopPropagation(); handleDeleteProject(da._id, da.ten_du_an) }}
                               style={{
-                                background: "rgba(255,255,255,0.1)",
+                                background: "transparent",
                                 border: "none",
                                 cursor: "pointer",
                                 color: "var(--text-muted)",
@@ -762,8 +762,8 @@ export const ProjectsView = () => {
                                 justifyContent: "center",
                                 transition: "background 0.2s, color 0.2s"
                               }}
-                              onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.2)"; e.currentTarget.style.color = "#ef4444"; }}
-                              onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.1)"; e.currentTarget.style.color = "var(--text-muted)"; }}
+                              onMouseEnter={(e) => { e.currentTarget.style.background = "var(--bg-surface)"; e.currentTarget.style.color = "#ef4444"; }}
+                              onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "var(--text-muted)"; }}
                             >
                               🗑️
                             </button>
@@ -775,8 +775,8 @@ export const ProjectsView = () => {
                           {isPartTime && (
                             <div style={{
                               alignSelf: "flex-start",
-                              background: "rgba(16, 185, 129, 0.15)",
-                              color: "#10b981",
+                              background: "rgba(16, 185, 129, 0.12)",
+                              color: "#059669",
                               padding: "4px 10px",
                               borderRadius: "999px",
                               fontSize: "0.85rem",
@@ -792,8 +792,8 @@ export const ProjectsView = () => {
                           {isFullTime && (
                             <div style={{
                               alignSelf: "flex-start",
-                              background: "rgba(59, 130, 246, 0.15)",
-                              color: "#3b82f6",
+                              background: "rgba(59, 130, 246, 0.12)",
+                              color: "#1d4ed8",
                               padding: "4px 10px",
                               borderRadius: "999px",
                               fontSize: "0.85rem",
@@ -842,7 +842,7 @@ export const ProjectsView = () => {
                         style={{
                           marginTop: "16px",
                           paddingTop: "12px",
-                          borderTop: "1px solid rgba(255, 255, 255, 0.08)",
+                          borderTop: "1px solid var(--border-color)",
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "flex-end",
