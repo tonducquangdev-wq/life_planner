@@ -3,6 +3,17 @@ const CongViec = require("../../Model/CongViec");
 const CaLamViec = require("../../Model/CaLamViec");
 const SuKien = require("../../Model/SuKien");
 
+// Helper: đảm bảo chuỗi datetime có offset múi giờ Việt Nam (+07:00)
+// Nếu đã có 'Z' hoặc '+HH:MM' / '-HH:MM' cuối chuỗi thì giữ nguyên, không thì append '+07:00'
+// Hỗ trợ cả Date object (Mongoose) và string (req.body)
+const ensureVnOffset = (input) => {
+    if (!input) return input;
+    if (input instanceof Date) return input; // Mongoose trả Date object, giữ nguyên
+    const trimmed = String(input).trim();
+    const hasOffset = /Z$|[+-]\d{2}:?\d{2}$/.test(trimmed);
+    return hasOffset ? trimmed : `${trimmed}+07:00`;
+};
+
 // ==========================================
 // 1. QUáº¢N LÃ Dá»° ÃN & NÆ I LÃ€M VIá»†C
 // ==========================================
@@ -183,7 +194,7 @@ const updateCongViec = async (req, res) => {
 const setTaskSchedule = async (req, res) => {
     try {
         const { id } = req.params;
-        const { ngay_lam, gio_bat_dau, gio_ket_thuc } = req.body;
+        const { ngay_lam, gio_bat_dau, gio_ket_thuc, thoi_gian_bat_dau: bodyStartIso, thoi_gian_ket_thuc: bodyEndIso } = req.body;
 
         const congViec = await CongViec.findOne({ _id: id, user_id: req.user._id });
         if (!congViec) return res.status(404).json({ success: false, message: "KhÃ´ng tÃ¬m tháº¥y cÃ´ng viá»‡c" });
@@ -193,8 +204,9 @@ const setTaskSchedule = async (req, res) => {
         }
 
         const dateStr = String(ngay_lam).split("T")[0];
-        const startISO = new Date(`${dateStr}T${gio_bat_dau}:00`);
-        let endISO = new Date(`${dateStr}T${gio_ket_thuc}:00`);
+        // Ưu tiên ISO client gửi (có offset), nếu không ghép ngày + giờ và gắn +07:00
+        const startISO = new Date(ensureVnOffset(bodyStartIso || `${dateStr}T${gio_bat_dau}:00`));
+        let endISO = new Date(ensureVnOffset(bodyEndIso || `${dateStr}T${gio_ket_thuc}:00`));
         if (endISO <= startISO) {
             endISO = new Date(endISO.getTime() + 24 * 60 * 60 * 1000);
         }
@@ -428,7 +440,7 @@ const getCaLamViec = async (req, res) => {
 
 const createCaLamViec = async (req, res) => {
     try {
-        const { du_an_id, tieu_de, ngay_lam, gio_bat_dau, gio_ket_thuc, dia_diem, ghi_chu, luong_theo_gio: customRate } = req.body;
+        const { du_an_id, tieu_de, ngay_lam, gio_bat_dau, gio_ket_thuc, dia_diem, ghi_chu, luong_theo_gio: customRate, thoi_gian_bat_dau: bodyStartIso, thoi_gian_ket_thuc: bodyEndIso } = req.body;
         if (!du_an_id) {
             return res.status(400).json({ success: false, message: "Vui lÃ²ng chá»n NÆ¡i làm viá»‡c / Dá»± Ã¡n" });
         }
@@ -442,8 +454,9 @@ const createCaLamViec = async (req, res) => {
         }
 
         const dateStr = String(ngay_lam).split("T")[0];
-        const startISO = new Date(`${dateStr}T${gio_bat_dau}:00`);
-        let endISO = new Date(`${dateStr}T${gio_ket_thuc}:00`);
+        // Ưu tiên ISO client gửi (có offset), nếu không ghép ngày + giờ và gắn +07:00
+        const startISO = new Date(ensureVnOffset(bodyStartIso || `${dateStr}T${gio_bat_dau}:00`));
+        let endISO = new Date(ensureVnOffset(bodyEndIso || `${dateStr}T${gio_ket_thuc}:00`));
         if (endISO <= startISO) {
             endISO = new Date(endISO.getTime() + 24 * 60 * 60 * 1000);
         }
@@ -547,8 +560,9 @@ const bulkCreateCaLamViec = async (req, res) => {
             const dayOfWeek = cur.getDay(); // 0 = CN, 1 = T2, ..., 6 = T7
             if (days_of_week.includes(dayOfWeek)) {
                 const dateStr = cur.toISOString().split("T")[0];
-                const startISO = new Date(`${dateStr}T${gio_bat_dau}:00`);
-                let endISO = new Date(`${dateStr}T${gio_ket_thuc}:00`);
+                // Ghép ngày + giờ và gắn offset +07:00
+                const startISO = new Date(ensureVnOffset(`${dateStr}T${gio_bat_dau}:00`));
+                let endISO = new Date(ensureVnOffset(`${dateStr}T${gio_ket_thuc}:00`));
                 if (endISO <= startISO) {
                     endISO = new Date(endISO.getTime() + 24 * 60 * 60 * 1000);
                 }
@@ -623,11 +637,15 @@ const updateCaLamViec = async (req, res) => {
 
         if (req.body.ngay_lam || req.body.gio_bat_dau || req.body.gio_ket_thuc) {
             const dateStr = (req.body.ngay_lam ? new Date(req.body.ngay_lam) : caLamViec.ngay_lam).toISOString().split("T")[0];
-            const gStart = req.body.gio_bat_dau || caLamViec.gio_bat_dau;
-            const gEnd = req.body.gio_ket_thuc || caLamViec.gio_ket_thuc;
+            // Ưu tiên ISO client gửi (có offset), nếu không ghép ngày + giờ và gắn +07:00
+            const bodyStartIso = req.body.thoi_gian_bat_dau || `${dateStr}T${caLamViec.gio_bat_dau}:00`;
+            const bodyEndIso = req.body.thoi_gian_ket_thuc || `${dateStr}T${caLamViec.gio_ket_thuc}:00`;
+            const startISO = new Date(ensureVnOffset(bodyStartIso));
+            let endISO = new Date(ensureVnOffset(bodyEndIso));
 
-            const startISO = new Date(`${dateStr}T${gStart}:00`);
-            let endISO = new Date(`${dateStr}T${gEnd}:00`);
+            if (endISO <= startISO) {
+                endISO = new Date(endISO.getTime() + 24 * 60 * 60 * 1000);
+            }
             if (endISO <= startISO) {
                 endISO = new Date(endISO.getTime() + 24 * 60 * 60 * 1000);
             }

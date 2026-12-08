@@ -22,6 +22,26 @@ const DAYS_OF_WEEK = [
   { day: 0, label: "CN", fullName: "Chủ Nhật" }
 ];
 
+// Helper ghép ISO string có offset +07:00 cho múi giờ Việt Nam
+// Ví dụ: toVnIso("2026-12-12", "09:00") => "2026-12-12T09:00:00+07:00"
+const toVnIso = (dateStr, timeStr) => {
+  if (!dateStr || !timeStr) return "";
+  return `${dateStr}T${timeStr}:00+07:00`;
+};
+
+// Ghép ngày + giờ thành chuỗi có offset +07:00; tự sang ngày hôm sau nếu qua đêm
+const buildShiftRange = (dateStr, gioBatDau, gioKetThuc) => {
+  const startIso = toVnIso(dateStr, gioBatDau);
+  const endIso = toVnIso(dateStr, gioKetThuc);
+  if (!startIso || !endIso) return { startIso: "", endIso: "" };
+  const startMs = new Date(startIso).getTime();
+  const endMs = new Date(endIso).getTime();
+  if (endMs <= startMs) {
+    return { startIso, endIso: new Date(startMs + 24 * 60 * 60 * 1000 + (endMs - startMs)).toISOString() };
+  }
+  return { startIso, endIso };
+};
+
 export const ProjectsView = () => {
   // selectedProjectId: null = hiển thị danh sách dự án, id = xem chi tiết 1 dự án
   const [selectedProjectId, setSelectedProjectId] = useState(null);
@@ -351,10 +371,13 @@ export const ProjectsView = () => {
       showToast("Lỗi: Không xác định được công việc", "danger");
       return;
     }
+    const { startIso, endIso } = buildShiftRange(taskScheduleForm.ngay_lam, taskScheduleForm.gio_bat_dau, taskScheduleForm.gio_ket_thuc);
     const res = await api.setTaskSchedule(taskScheduleForm.task_id, {
       ngay_lam: taskScheduleForm.ngay_lam,
       gio_bat_dau: taskScheduleForm.gio_bat_dau,
-      gio_ket_thuc: taskScheduleForm.gio_ket_thuc
+      gio_ket_thuc: taskScheduleForm.gio_ket_thuc,
+      thoi_gian_bat_dau: startIso,
+      thoi_gian_ket_thuc: endIso
     });
     if (res.success) {
       setShowTaskScheduleModal(false);
@@ -468,7 +491,12 @@ export const ProjectsView = () => {
       showToast("Vui lòng chọn nơi làm việc", "danger");
       return;
     }
-    const res = await api.createCaLamViec(singleShiftForm);
+    const { startIso, endIso } = buildShiftRange(singleShiftForm.ngay_lam, singleShiftForm.gio_bat_dau, singleShiftForm.gio_ket_thuc);
+    const res = await api.createCaLamViec({
+      ...singleShiftForm,
+      thoi_gian_bat_dau: startIso,
+      thoi_gian_ket_thuc: endIso
+    });
     if (res.success) {
       setShowSingleShiftModal(false);
       showToast("Đã thêm ca làm việc và đồng bộ lên Lịch! 🏪", "success");
