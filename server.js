@@ -39,6 +39,9 @@ connectDB().then(() => {
 
 const app = express();
 
+// Health check endpoint cho cron-job.org (tránh bị hiểu nhầm server ngủ/lỗi) — đặt lên trên cùng trước mọi middleware
+app.get("/ping", (req, res) => res.status(200).type('text/plain').send('OK'));
+
 // Middlewares
 const allowedOrigins = [
   "https://life-planner-lemon.vercel.app",
@@ -72,9 +75,6 @@ app.use(express.urlencoded({ extended: true, limit: "25mb" }));
 
 // Thư mục chứa file đính kèm/avatar tĩnh
 app.use("/public", express.static(path.join(__dirname, "Public")));
-
-// Health check endpoint cho cron-job.org (tránh bị hiểu nhầm server ngủ/lỗi)
-app.get("/ping", (req, res) => res.status(200).send("OK"));
 
 // Route riêng cho Admin Portal (chỉ serve khi đúng ADMIN_PATH bí mật)
 app.get(ADMIN_PATH, (req, res) => {

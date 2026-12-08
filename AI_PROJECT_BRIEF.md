@@ -310,7 +310,7 @@ Bảng **trung tâm** — tất cả loại lịch trình đều ghi vào đây:
 | Method | Endpoint | Auth | Mô tả |
 |---|---|---|---|
 | GET/POST | `/api/du-an` | User | Danh sách / Tạo dự án |
-| PUT/DELETE | `/api/du-an/:id` | User | Sửa (re-tính lương ca) / Xóa cascade |
+| PUT/DELETE | `/api/du-an/:id` | User | Sửa (re-tính lương ca) / Xóa cascade (không đồng bộ tự động vào Lịch) |
 | GET/POST | `/api/cong-viec` | User | Công việc (tasks) |
 | PUT/DELETE | `/api/cong-viec/:id` | User | Cập nhật status / Xóa |
 | GET | `/api/ca-lam-viec` | User | Ca làm việc + tổng lương dự kiến |
@@ -416,6 +416,7 @@ Bảng `SuKien` là **Hub trung tâm** — tất cả module đều ghi vào đ�
 - Tạo **Môn học** → sinh hàng loạt `SuKien` loại `"hoc-tap"` với `nhom_lap_id: "monhoc_<id>"`
 - Tạo **Bài tập** → sinh 1 `SuKien` loại `"deadline"` với `bai_tap_id`
 - Tạo **Ca làm việc** → tính lương tự động + sinh `SuKien` loại `"cong-viec"`
+- Tạo/Sửa **Dự án** → KHÔNG tự động tạo SuKien (chỉ lưu `ngay_bat_dau`, `ngay_ket_thuc`; sự kiện trên Lịch chỉ tạo khi setup ca làm hoặc đặt giờ Task)
 - Frontend chỉ cần **1 call** `GET /api/su-kien` để render toàn bộ Calendar
 
 #### Cơ chế Quy tắc Lặp (Recurrence Rules) trong SuKien:
@@ -564,7 +565,7 @@ User B: POST /api/tap-luyen/community/import  →  clone toàn bộ KeHoachTapLu
 |---|---|---|
 | `CalendarView` | `#calendar` | Lịch tháng/tuần/ngày — gọi `/api/su-kien` |
 | `StudyGpaView` | `#study` | Môn học, GPA, bài tập deadline |
-| `ProjectsView` | `#projects` | Dự án, công việc, ca part-time — click thẻ dự án để xem chi tiết (Tasks + Setup Lịch Làm & Lương gắn theo dự án đó) |
+| `ProjectsView` | `#projects` | Dự án, công việc, ca part-time — top bar gọn (tiêu đề `Dự án & Việc làm` + nút `+ Dự án` dạng pill); thẻ dự án dùng glassmorphism/dark bento (gradient, backdrop blur, viền trái màu phân loại), lương/địa chỉ ngày bắt đầu tối ưu, ẩn mô tả nếu rỗng; nút Sửa/Xóa thành 28×28px tròn; giữ logic state/API hiện có |
 | `WorkoutView` | `#workout` | Giáo án PPL, tập luyện, share code |
 | `MessagesView` | `#messages` | Chat 1-1 kiểu Messenger (2 cột) |
 | `TutorView` | `#tutors` | Danh sách gia sư/PT công khai |
@@ -698,6 +699,14 @@ Giữ nguyên logic `toggleTheme` và `logout`.
  * **11/26/2026** — Đồng bộ 2 nút Dark/Light Mode + Đăng xuất trong `client/src/App.jsx` (header chính hiển thị trên màn hình): nút theme thành Toggle Pill Neumorphism `56×28px`, viên bi trượt `transform` 0→32px, `transition 300ms`, icon `bi-sun-fill` / `bi-moon-stars-fill`; nút logout thành nút `rounded-xl px-3 py-1.5`, nền `var(--neu-bg)`, hover màu đỏ nhạt `#ef4444`, icon `bi-box-arrow-right fs-6` + nhãn **"Thoát"**. Giữ nguyên logic `toggleTheme` và `logout`.
  * **11/26/2026** — Nút **Đăng xuất** trong dropdown Topbar chuyển sang nút Neumorphism riêng biệt: `rounded-xl`, `px-3 py-1.5`, nền `var(--neu-bg)`, viền `var(--border-color)`, shadow `neumorphic` mềm, hover nền đỏ nhạt `rgba(239,68,68,0.08)` + viền/border `#ef4444`, `:active` inset shadow, icon `bi-box-arrow-right fs-6` + nhãn **"Thoát"**.
  * **11/26/2026** — **Fix hiển thị** Toggle theme + nút Đăng xuất ở `client/src/App.jsx` và `client/src/components/Topbar.jsx`: thay các class **Tailwind không tồn tại trong Bootstrap** (`rounded-full`, `top-2`, `start-2`, `rounded-xl`, `px-3`, `py-1.5`) bằng **inline style thuần** (`borderRadius: "9999px"/"50%"/"12px"`, `padding`, `position`/`top`/`left`, `transform: translate(...)`). Nhờ đó pill bo tròn đúng, viên bi trượt mượt (0→28px), nút "Thoát" bo góc 12px. Giữ nguyên logic `toggleTheme` và `logout`.
+
+* **12/03/2026** — **Thay đổi tính lương và giờ làm theo tháng**:
+  - Thêm bộ chọn tháng (`selectedMonth`) mặc định chọn tháng/năm hiện tại theo múi giờ `Asia/Ho_Chi_Minh`.
+  - Đặt bộ chọn tháng gọn gàng (các nút[← Tháng trước], "Tháng MM/YYYY", [Tháng sau →]) ngay trên thanh tiêu đề **📅 Lịch Ca Làm & Lương**, kế bên các nút `+ Thêm 1 Ca Làm` và `+ Setup Lịch Tuần`, đảm bảo responsive trên mobile.
+  - Tính toán `tổng giờ đã làm`, `lương tích lũy`, `lương dự kiến toàn ca`, `số ca đã hoàn thành`, `số ca sắp tới` và `ca tiếp theo` chỉ cho các ca có `ngay_lam` nằm trong khoảng từ `00:00:00 ngày 01` đến `23:59:59 ngày cuối tháng` được chọn.
+  - KPI card (Tổng Giờ Đã Làm, Lương Đã Kiếm Được, Lương Dự Kiến Toàn Ca, Ca Làm Tiếp Theo) hiện hiển thị số liệu chỉ dựa trên tháng được chọn thay vì tổng cộng tất cả các ca từ trước.
+  - Logic tính toán được triển khai qua `useMemo` (`monthlyStats`) trong `ProjectsView.jsx`, lọc `projectShifts` bằng so sánh năm/tháng của trường `ngay_lam`.
+  - Ca Làm Tiếp Theo vẫn hoạt động theo cùng nguyên tính tìm ca sắp tới tính từ thời điểm hiện tại nhưng chỉ xét trong tháng chọn.
 
  * **11/26/2026** — **Thiết kế lại modal "Sự Kiện Trong Ngày" trong `client/src/views/CalendarView.jsx` + `client/src/index.css` (Neumorphism):**
    - **Fix lỗi hiển thị**: `onClick`/`title` bị đặt **ngoài thẻ div** của card → render thành text rác `onClick=title="..."` trên giao diện. Đưa vào đúng thuộc tính của thẻ card.
@@ -850,3 +859,7 @@ After validation, rebuild client (`npm run build`) and verify on devices.
 - Validation: Mobile viewport tests (375–430px) confirmed no horizontal scroll and all components stack cleanly.
 
 *Note:* Ensure `VITE_ADMIN_PATH` is set in `client/.env` and rebuild client (`npm run build`) after any theme path change.
+
+
+---
+> **Lưu ý (12/2026):** Route `GET /ping` di chuyển lên đỉnh `server.js` (trước mọi middleware/static/catch-all) và trả về `200 text/plain` — `OK` (2 bytes), phục vụ cron-job.org không bị "đầu ra quá lớn".

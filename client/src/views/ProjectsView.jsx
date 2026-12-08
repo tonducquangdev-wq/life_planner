@@ -34,6 +34,15 @@ export const ProjectsView = () => {
   const [projectShifts, setProjectShifts] = useState([]);
   const [projectShiftStats, setProjectShiftStats] = useState({});
 
+  // Tháng/Năm đang chọn (YYYY-MM) — mặc định tháng hiện tại theo múi giờ VN
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit' }).formatToParts(now);
+    const y = parts.find(p => p.type === 'year').value;
+    const m = parts.find(p => p.type === 'month').value;
+    return `${y}-${m}`;
+  });
+
   // Modals
   const [showProjectModal, setShowProjectModal] = useState(false);
   const [editingProject, setEditingProject] = useState(null);
@@ -131,6 +140,58 @@ export const ProjectsView = () => {
       weeklySalary: salaryPerShift * numDays
     };
   }, [bulkShiftForm.gio_bat_dau, bulkShiftForm.gio_ket_thuc, bulkShiftForm.luong_theo_gio, bulkShiftForm.days_of_week]);
+
+  // Tính toán thống kê lương/giờ theo tháng đã chọn
+  const monthlyStats = useMemo(() => {
+    if (!selectedMonth || !projectShifts.length) {
+      return { tong_gio_da_lam: 0, luong_tich_luy: 0, tong_gio_toan_bo: 0, luong_du_kien_toan_bo: 0, so_ca_da_lam: 0, so_ca_sap_toi: 0, ca_tiep_theo: null };
+    }
+    const [year, monthNum] = selectedMonth.split('-').map(Number);
+    const selMonthIdx = monthNum - 1; // Intl month index is 0-based (Jan=0)
+    let tong_gio_da_lam = 0;
+    let luong_tich_luy = 0;
+    let tong_gio_toan_bo = 0;
+    let luong_du_kien_toan_bo = 0;
+    let so_ca_da_lam = 0;
+    let so_ca_sap_toi = 0;
+    let ca_tiep_theo = null;
+    const now = new Date();
+
+    projectShifts.forEach(sh => {
+      if (!sh.ngay_lam) return;
+      const d = new Date(sh.ngay_lam);
+      if (d.getFullYear() !== year || d.getMonth() !== selMonthIdx) return;
+      if (sh.trang_thai === 'nghi_phep') return;
+      const gio = Number(sh.so_gio_lam) || 0;
+      const projectRate = Number(sh.du_an_id?.luong_theo_gio) || 0;
+      const effectiveRate = Number(sh.luong_theo_gio) > 0 ? Number(sh.luong_theo_gio) : projectRate;
+      const tien = Number(sh.tien_luong_ca) > 0 ? Number(sh.tien_luong_ca) : Math.round(gio * effectiveRate);
+
+      tong_gio_toan_bo += gio;
+      luong_du_kien_toan_bo += tien;
+
+      if (sh.trang_thai === 'da_hoan_thanh') {
+        tong_gio_da_lam += gio;
+        luong_tich_luy += tien;
+        so_ca_da_lam += 1;
+      } else if (sh.trang_thai === 'chua_den') {
+        so_ca_sap_toi += 1;
+        if (!ca_tiep_theo && new Date(sh.thoi_gian_bat_dau) > now) {
+          ca_tiep_theo = sh;
+        }
+      }
+    });
+
+    return {
+      tong_gio_da_lam: Math.round(tong_gio_da_lam * 10) / 10,
+      luong_tich_luy,
+      tong_gio_toan_bo: Math.round(tong_gio_toan_bo * 10) / 10,
+      luong_du_kien_toan_bo,
+      so_ca_da_lam,
+      so_ca_sap_toi,
+      ca_tiep_theo
+    };
+  }, [projectShifts, selectedMonth]);
 
   const showToast = (message, type = "success") => {
     setToast({ message, type });
@@ -327,7 +388,7 @@ export const ProjectsView = () => {
       if (res.success) {
         setShowProjectModal(false);
         setEditingProject(null);
-        showToast("Cập nhật dự án thành công và đã đồng bộ lên Lịch! 🎉", "success");
+        showToast("Cập nhật dự án thành công!", "success");
         loadData();
       } else {
         showToast(res.message || "Lỗi cập nhật dự án", "danger");
@@ -336,7 +397,7 @@ export const ProjectsView = () => {
       const res = await api.createDuAn(projectForm);
       if (res.success) {
         setShowProjectModal(false);
-        showToast("Tạo dự án thành công và đã tự động đồng bộ vào Lịch! 📅", "success");
+        showToast("Tạo dự án thành công!", "success");
         loadData();
       } else {
         showToast(res.message || "Lỗi tạo dự án", "danger");
@@ -367,7 +428,7 @@ export const ProjectsView = () => {
     const res = await api.createCongViec(taskForm);
     if (res.success) {
       setShowTaskModal(false);
-      showToast("Thêm công việc thành công và đã đồng bộ vào Lịch! ⏰", "success");
+      showToast("Thêm công việc thành công!", "success");
       loadData();
     } else {
       showToast(res.message || "Lỗi thêm công việc", "danger");
@@ -501,6 +562,31 @@ export const ProjectsView = () => {
     });
   };
 
+  // Chuyển tháng trước/sau
+  const prevMonth = () => {
+    const [y, m] = selectedMonth.split('-').map(Number);
+    const date = new Date(y, m - 2, 1); // subtract 1 month
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit' }).formatToParts(date);
+    const ny = parts.find(p => p.type === 'year').value;
+    const nm = parts.find(p => p.type === 'month').value;
+    setSelectedMonth(`${ny}-${nm}`);
+  };
+  const nextMonth = () => {
+    const [y, m] = selectedMonth.split('-').map(Number);
+    const date = new Date(y, m, 1); // add 1 month
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit' }).formatToParts(date);
+    const ny = parts.find(p => p.type === 'year').value;
+    const nm = parts.find(p => p.type === 'month').value;
+    setSelectedMonth(`${ny}-${nm}`);
+  };
+
+  // Format tháng hiển thị: "Tháng 12/2026"
+  const formatMonthLabel = (monthStr) => {
+    if (!monthStr) return '';
+    const [y, m] = monthStr.split('-').map(Number);
+    return `Tháng ${m}/${y}`;
+  };
+
   return (
     <div style={{ position: "relative" }}>
       {/* Toast Notification */}
@@ -528,40 +614,6 @@ export const ProjectsView = () => {
         </div>
       )}
 
-      {/* Header Top */}
-      <div className="header-top mb-3">
-        <div>
-          {selectedProjectId ? (
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => setSelectedProjectId(null)}
-              style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.85rem" }}
-            >
-              <span>←</span> Quay lại danh sách dự án
-            </button>
-          ) : (
-            <h1 className="page-title mb-0">💼 Quản Lý Việc Làm, Dự Án & Tasks</h1>
-          )}
-        </div>
-        <div className="action-bar">
-          {selectedProjectId ? (
-            <button className="btn-primary" onClick={handleOpenProjectModal}>
-              ➕ Tạo Dự Án / Việc Làm Mới
-            </button>
-          ) : (
-            <>
-              <button className="btn-secondary" onClick={() => handleOpenTaskModal()}>
-                ➕ Thêm Task Mới
-              </button>
-              <button className="btn-primary" onClick={handleOpenProjectModal}>
-                ➕ Tạo Dự Án / Việc Làm Mới
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-
       {/* ============================================================
           DANH SÁCH DỰ ÁN & TASKS (luôn hiển thị)
           ============================================================ */}
@@ -570,9 +622,13 @@ export const ProjectsView = () => {
           {/* Danh sách Dự án / Nơi làm việc */}
           <div style={{ marginBottom: "32px" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "16px" }}>
-              <h3 style={{ fontSize: "1.15rem", fontWeight: "800", display: "flex", alignItems: "center", gap: "8px", margin: 0 }}>
-                🏢 Nơi Làm Việc & Dự Án ({duAns.length})
-              </h3>
+              <h2 style={{ margin: 0, fontSize: "1.4rem", fontWeight: 800, color: "var(--text-main)", display: "flex", alignItems: "center", gap: "8px" }}>
+                Dự án & Việc làm
+                <span className="badge" style={{ backgroundColor: "var(--primary)", color: "#fff", fontSize: "0.75rem", padding: "2px 8px" }}>{duAns.length}</span>
+              </h2>
+              <button className="btn-primary" onClick={handleOpenProjectModal} style={{ padding: "7px 14px", fontSize: "13px", borderRadius: "999px" }}>
+                + Dự án
+              </button>
             </div>
 
             {duAns.length === 0 ? (
@@ -597,16 +653,21 @@ export const ProjectsView = () => {
                   return (
                     <div
                       key={da._id}
-                      className="glass-card"
                       onClick={() => setSelectedProjectId(da._id)}
                       style={{
-                        borderLeft: `6px solid ${da.mau_sac || "var(--primary)"}`,
+                        background: "linear-gradient(145deg, rgba(30, 41, 59, 0.75), rgba(15, 23, 42, 0.9))",
+                        backdropFilter: "blur(12px)",
+                        border: "1px solid rgba(255, 255, 255, 0.08)",
+                        borderLeft: `4px solid ${da.mau_sac || "var(--primary)"}`,
+                        borderRadius: "16px",
+                        padding: "16px",
                         display: "flex",
                         flexDirection: "column",
                         justifyContent: "space-between",
                         transition: "transform 0.2s ease, box-shadow 0.2s ease",
                         position: "relative",
-                        cursor: "pointer"
+                        cursor: "pointer",
+                        boxShadow: "0 8px 16px rgba(0,0,0,0.2), 0 0 0 1px rgba(255,255,255,0.05) inset"
                       }}
                     >
                       <div>
@@ -616,7 +677,7 @@ export const ProjectsView = () => {
                             <span
                               className="badge"
                               style={{
-                                fontSize: "0.72rem",
+                                fontSize: "0.7rem",
                                 marginBottom: "6px",
                                 display: "inline-block",
                                 background: isPartTime ? "rgba(245, 158, 11, 0.15)" : isFullTime ? "rgba(59, 130, 246, 0.15)" : "rgba(139, 92, 246, 0.15)",
@@ -625,27 +686,32 @@ export const ProjectsView = () => {
                             >
                               {isPartTime ? "🏪 Việc Part-time" : isFullTime ? "🏢 Công việc chính" : "📁 Dự án tự do"}
                             </span>
-                            <h4 style={{ fontSize: "1.15rem", fontWeight: "800", color: "var(--text-main)", margin: 0 }}>
+                            <h4 style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--text-main)", margin: 0 }}>
                               {da.ten_du_an}
                             </h4>
                           </div>
 
-                          <div style={{ display: "flex", alignItems: "center", gap: "2px" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                             <button
                               type="button"
                               title="Chỉnh sửa dự án"
                               onClick={(e) => { e.stopPropagation(); handleOpenEditProjectModal(da) }}
                               style={{
-                                background: "none",
+                                background: "rgba(255,255,255,0.1)",
                                 border: "none",
                                 cursor: "pointer",
                                 color: "var(--text-muted)",
-                                fontSize: "0.95rem",
-                                padding: "2px 6px",
-                                borderRadius: "6px"
+                                fontSize: "0.9rem",
+                                width: "28px",
+                                height: "28px",
+                                borderRadius: "50%",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                transition: "background 0.2s, color 0.2s"
                               }}
-                              onMouseEnter={(e) => (e.currentTarget.style.color = "var(--primary)")}
-                              onMouseLeave={(e) => (e.currentTarget.style.color = "var(--text-muted)")}
+                              onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.2)"; e.currentTarget.style.color = "var(--primary)"; }}
+                              onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.1)"; e.currentTarget.style.color = "var(--text-muted)"; }}
                             >
                               ✏️
                             </button>
@@ -655,16 +721,21 @@ export const ProjectsView = () => {
                               title="Xóa dự án"
                               onClick={(e) => { e.stopPropagation(); handleDeleteProject(da._id, da.ten_du_an) }}
                               style={{
-                                background: "none",
+                                background: "rgba(255,255,255,0.1)",
                                 border: "none",
                                 cursor: "pointer",
                                 color: "var(--text-muted)",
-                                fontSize: "0.95rem",
-                                padding: "2px 6px",
-                                borderRadius: "6px"
+                                fontSize: "0.9rem",
+                                width: "28px",
+                                height: "28px",
+                                borderRadius: "50%",
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                transition: "background 0.2s, color 0.2s"
                               }}
-                              onMouseEnter={(e) => (e.currentTarget.style.color = "#ef4444")}
-                              onMouseLeave={(e) => (e.currentTarget.style.color = "var(--text-muted)")}
+                              onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.2)"; e.currentTarget.style.color = "#ef4444"; }}
+                              onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.1)"; e.currentTarget.style.color = "var(--text-muted)"; }}
                             >
                               🗑️
                             </button>
@@ -672,22 +743,44 @@ export const ProjectsView = () => {
                         </div>
 
                         {/* Thông tin Lương & Địa chỉ */}
-                        <div style={{ marginTop: "10px", display: "flex", flexDirection: "column", gap: "6px" }}>
+                        <div style={{ marginTop: "12px", display: "flex", flexDirection: "column", gap: "8px" }}>
                           {isPartTime && (
-                            <div style={{ fontSize: "0.85rem", color: "#10b981", fontWeight: 700 }}>
-                              💰 Lương: {Number(da.luong_theo_gio || 0).toLocaleString("vi-VN")} đ / giờ
+                            <div style={{
+                              alignSelf: "flex-start",
+                              background: "rgba(16, 185, 129, 0.15)",
+                              color: "#10b981",
+                              padding: "4px 10px",
+                              borderRadius: "999px",
+                              fontSize: "0.85rem",
+                              fontWeight: 700,
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "4px"
+                            }}>
+                              💰 {Number(da.luong_theo_gio || 0).toLocaleString("vi-VN")} đ/giờ
                             </div>
                           )}
 
                           {isFullTime && (
-                            <div style={{ fontSize: "0.85rem", color: "#3b82f6", fontWeight: 700 }}>
-                              💼 Lương cơ bản: {Number(da.luong_co_ban || 0).toLocaleString("vi-VN")} đ / tháng
+                            <div style={{
+                              alignSelf: "flex-start",
+                              background: "rgba(59, 130, 246, 0.15)",
+                              color: "#3b82f6",
+                              padding: "4px 10px",
+                              borderRadius: "999px",
+                              fontSize: "0.85rem",
+                              fontWeight: 700,
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "4px"
+                            }}>
+                              💼 Lương cơ bản: {Number(da.luong_co_ban || 0).toLocaleString("vi-VN")} đ/tháng
                             </div>
                           )}
 
                           {da.dia_chi && (
-                            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "4px" }}>
-                              <span>📍</span>
+                            <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "6px" }}>
+                              <span style={{ fontSize: "13px" }}>📍</span>
                               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                 {da.dia_chi}
                               </span>
@@ -695,23 +788,25 @@ export const ProjectsView = () => {
                           )}
 
                           {da.ngay_bat_dau && (
-                            <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "4px" }}>
-                              <span>📅</span>
+                            <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "6px" }}>
+                              <span style={{ fontSize: "13px" }}>📅</span>
                               <span>Bắt đầu từ: {formatDateDisplay(da.ngay_bat_dau)}</span>
                             </div>
                           )}
                         </div>
 
-                        <p
-                          style={{
-                            fontSize: "0.82rem",
-                            color: "var(--text-muted)",
-                            marginTop: "8px",
-                            lineHeight: "1.4"
-                          }}
-                        >
-                          {da.mo_ta || "Chưa có mô tả chi tiết."}
-                        </p>
+                        {da.mo_ta && (
+                          <p
+                            style={{
+                              fontSize: "0.8rem",
+                              color: "var(--text-muted)",
+                              marginTop: "10px",
+                              lineHeight: "1.4"
+                            }}
+                          >
+                            {da.mo_ta}
+                          </p>
+                        )}
                       </div>
 
                       {/* Footer card */}
@@ -1289,7 +1384,7 @@ export const ProjectsView = () => {
                   marginBottom: "18px"
                 }}
               >
-                💡 Sau khi tạo, dự án sẽ tự động xuất hiện trên Lịch. Nếu là việc Part-time, bạn có thể qua tab <strong>Setup Lịch Làm</strong> để đăng ký ca và hệ thống sẽ tự động tính lương khi ngày trôi qua!
+                💡 Sau khi tạo dự án, sự kiện sẽ xuất hiện trên Lịch khi bạn vào chi tiết dự án và bấm <strong>Setup Lịch Tuần</strong> hoặc <strong>+ Thêm 1 Ca Làm</strong> (hoặc tạo Task rồi đặt giờ làm). Lương ca tự động cộng dồn sau khi ca kết thúc!
               </div>
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px" }}>

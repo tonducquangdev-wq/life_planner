@@ -2,11 +2,7 @@
 import React, { useState, useEffect } from "react";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../services/api";
-import {
-  LEAD_TIME_OPTIONS,
-  playNotificationSound,
-  requestBrowserNotificationPermission
-} from "../services/notificationService";
+
 import { PushNotificationManager } from "./PushNotificationManager";
 import { DailyBriefingSettings } from "./DailyBriefingSettings";
 
@@ -23,11 +19,7 @@ export const ProfileModal = ({ show, onClose, onOpenDangKyExpert }) => {
   const [email, setEmail] = useState("");
   const [updatingInfo, setUpdatingInfo] = useState(false);
 
-  // Form Cài Đặt Thông Báo Chung
-  const [notifyEvents, setNotifyEvents] = useState(true);
-  const [notifySound, setNotifySound] = useState(true);
-  const [notifyLeadTime, setNotifyLeadTime] = useState(15);
-  const [updatingNotify, setUpdatingNotify] = useState(false);
+
 
 
 
@@ -49,9 +41,6 @@ export const ProfileModal = ({ show, onClose, onOpenDangKyExpert }) => {
     if (show && user) {
       setName(user.name || "");
       setEmail(user.email || "");
-      setNotifyEvents(user.notify_events !== false);
-      setNotifySound(user.notify_sound !== false);
-      setNotifyLeadTime(user.notify_lead_time !== undefined ? user.notify_lead_time : 15);
       setStatusMsg({ type: "", text: "" });
       setCurrentPassword("");
       setNewPassword("");
@@ -95,30 +84,7 @@ export const ProfileModal = ({ show, onClose, onOpenDangKyExpert }) => {
     }
   };
 
-  // Xử lý Lưu cài đặt thông báo chung
-  const handleSaveNotifySettings = async (e) => {
-    e?.preventDefault();
-    setStatusMsg({ type: "", text: "" });
-    setUpdatingNotify(true);
 
-    try {
-      const res = await api.updateProfile({
-        notify_events: notifyEvents,
-        notify_sound: notifySound,
-        notify_lead_time: Number(notifyLeadTime)
-      });
-      if (res.success) {
-        if (setUser) setUser(res.data);
-        setStatusMsg({ type: "success", text: "✅ Đã lưu cài đặt thông báo hệ thống!" });
-      } else {
-        setStatusMsg({ type: "error", text: "⚠️ " + (res.message || "Lỗi lưu cài đặt thông báo") });
-      }
-    } catch (err) {
-      setStatusMsg({ type: "error", text: "⚠️ Lỗi kết nối: " + err.message });
-    } finally {
-      setUpdatingNotify(false);
-    }
-  };
 
 
 
@@ -641,167 +607,7 @@ export const ProfileModal = ({ show, onClose, onOpenDangKyExpert }) => {
             {/* THÔNG BÁO TỔNG HỢP SỰ KIỆN TRONG NGÀY (DAILY DIGEST) */}
             <DailyBriefingSettings />
 
-            {/* Phân vùng 1: Cài đặt thông báo chung */}
-            <div
-              style={{
-                background: "rgba(59, 130, 246, 0.05)",
-                border: "1px solid rgba(59, 130, 246, 0.2)",
-                borderRadius: "16px",
-                padding: "16px",
-                marginBottom: "20px"
-              }}
-            >
-              <div style={{ fontWeight: 800, fontSize: "0.95rem", color: "var(--text-main)", marginBottom: "12px", display: "flex", alignItems: "center", gap: "8px" }}>
-                <span>⚙️ Cài Đặt Thông Báo Chung Toàn Hệ Thống</span>
-              </div>
 
-              {/* Bật/tắt thông báo sự kiện */}
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: "0.85rem", color: "var(--text-main)" }}>
-                    🔔 Bật thông báo sự kiện
-                  </div>
-                </div>
-                <label style={{ cursor: "pointer", position: "relative", display: "inline-block", width: "44px", height: "24px", margin: 0 }}>
-                  <input
-                    type="checkbox"
-                    checked={notifyEvents}
-                    onChange={(e) => setNotifyEvents(e.target.checked)}
-                    style={{ opacity: 0, width: 0, height: 0 }}
-                  />
-                  <span
-                    style={{
-                      position: "absolute",
-                      cursor: "pointer",
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      backgroundColor: notifyEvents ? "var(--primary)" : "#cbd5e1",
-                      transition: "0.3s",
-                      borderRadius: "24px"
-                    }}
-                  >
-                    <span
-                      style={{
-                        position: "absolute",
-                        content: '""',
-                        height: "18px",
-                        width: "18px",
-                        left: notifyEvents ? "22px" : "3px",
-                        bottom: "3px",
-                        backgroundColor: "white",
-                        transition: "0.3s",
-                        borderRadius: "50%",
-                        boxShadow: "0 2px 4px rgba(0,0,0,0.2)"
-                      }}
-                    />
-                  </span>
-                </label>
-              </div>
-
-              {/* Âm thanh chuông báo */}
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: "0.85rem", color: "var(--text-main)", display: "flex", alignItems: "center", gap: "6px" }}>
-                    <span>🔊 Phát âm thanh chuông nhắc</span>
-                    <button
-                      type="button"
-                      onClick={() => playNotificationSound()}
-                      title="Bấm để nghe thử chuông nhắc nhở"
-                      style={{
-                        padding: "2px 8px",
-                        fontSize: "0.72rem",
-                        background: "rgba(59, 130, 246, 0.15)",
-                        border: "1px solid rgba(59, 130, 246, 0.3)",
-                        borderRadius: "6px",
-                        color: "var(--primary)",
-                        cursor: "pointer",
-                        fontWeight: 600
-                      }}
-                    >
-                      ▶ Thử chuông
-                    </button>
-                  </div>
-                </div>
-                <label style={{ cursor: "pointer", position: "relative", display: "inline-block", width: "44px", height: "24px", margin: 0 }}>
-                  <input
-                    type="checkbox"
-                    checked={notifySound}
-                    onChange={(e) => setNotifySound(e.target.checked)}
-                    style={{ opacity: 0, width: 0, height: 0 }}
-                  />
-                  <span
-                    style={{
-                      position: "absolute",
-                      cursor: "pointer",
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      backgroundColor: notifySound ? "var(--primary)" : "#cbd5e1",
-                      transition: "0.3s",
-                      borderRadius: "24px"
-                    }}
-                  >
-                    <span
-                      style={{
-                        position: "absolute",
-                        content: '""',
-                        height: "18px",
-                        width: "18px",
-                        left: notifySound ? "22px" : "3px",
-                        bottom: "3px",
-                        backgroundColor: "white",
-                        transition: "0.3s",
-                        borderRadius: "50%",
-                        boxShadow: "0 2px 4px rgba(0,0,0,0.2)"
-                      }}
-                    />
-                  </span>
-                </label>
-              </div>
-
-              {/* Thời gian nhắc trước mặc định */}
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", marginBottom: "14px" }}>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: "0.85rem", color: "var(--text-main)" }}>
-                    ⏰ Thời gian nhắc trước mặc định
-                  </div>
-                </div>
-                <select
-                  value={notifyLeadTime}
-                  onChange={(e) => setNotifyLeadTime(Number(e.target.value))}
-                  style={{
-                    padding: "6px 12px",
-                    borderRadius: "8px",
-                    fontSize: "0.82rem",
-                    border: "1px solid var(--border-color)",
-                    background: "var(--card-bg)",
-                    color: "var(--text-main)",
-                    cursor: "pointer"
-                  }}
-                >
-                  {LEAD_TIME_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={handleSaveNotifySettings}
-                  disabled={updatingNotify}
-                  style={{ padding: "6px 14px", fontSize: "0.82rem" }}
-                >
-                  {updatingNotify ? "⏳ Đang lưu..." : "💾 Lưu Cài Đặt Chung"}
-                </button>
-              </div>
-            </div>
 
             <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginTop: "16px" }}>
               <button
