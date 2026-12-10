@@ -1,4 +1,4 @@
-//Quản lý Dự án, Task Kanban và Ca làm việc part-time tính lương
+﻿//Quản lý Dự án, Task Kanban và Ca làm việc part-time tính lương
 import React, { useEffect, useState, useMemo } from "react";
 import { api } from "../services/api";
 
@@ -40,6 +40,46 @@ const buildShiftRange = (dateStr, gioBatDau, gioKetThuc) => {
     return { startIso, endIso: new Date(startMs + 24 * 60 * 60 * 1000 + (endMs - startMs)).toISOString() };
   }
   return { startIso, endIso };
+};
+
+// Bộ chọn giờ 24h (00-23) + phút (00/15/30/45) — thay <input type="time"> theo trình duyệt
+const TIME24_HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
+const TIME24_MINUTES = ["00", "15", "30", "45"];
+const normalizeTimeValue = (t) => {
+  const [h = "00", m = "00"] = String(t || "08:00").split(":");
+  return `${h.padStart(2, "0")}:${m.padStart(2, "0")}`;
+};
+
+const Time24Select = ({ value, onChange, required }) => {
+  const cur = normalizeTimeValue(value);
+  const [hh, mm] = cur.split(":");
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+      <select
+        className="neu-time-input"
+        required={required}
+        value={TIME24_HOURS.includes(hh) ? hh : "00"}
+        onChange={(e) => onChange(`${e.target.value}:${mm}`)}
+        aria-label="Giờ"
+      >
+        {TIME24_HOURS.map((h) => (
+          <option key={h} value={h}>{h}</option>
+        ))}
+      </select>
+      <span style={{ fontWeight: 700, color: "var(--text-muted)" }}>:</span>
+      <select
+        className="neu-time-input"
+        required={required}
+        value={TIME24_MINUTES.includes(mm) ? mm : "00"}
+        onChange={(e) => onChange(`${hh}:${e.target.value}`)}
+        aria-label="Phút"
+      >
+        {TIME24_MINUTES.map((m) => (
+          <option key={m} value={m}>{m}</option>
+        ))}
+      </select>
+    </div>
+  );
 };
 
 export const ProjectsView = () => {
@@ -130,6 +170,9 @@ export const ProjectsView = () => {
     ghi_chu: ""
   });
 
+  // Giờ làm theo từng thứ đã chọn: { [thu]: { gio_bat_dau, gio_ket_thuc } }
+  const [daySchedules, setDaySchedules] = useState({});
+
   // Tính số giờ giữa 2 khung giờ HH:mm
   const calculateShiftHours = (start, end) => {
     if (!start || !end) return 0;
@@ -138,6 +181,19 @@ export const ProjectsView = () => {
     let diff = (h2 * 60 + m2) - (h1 * 60 + m1);
     if (diff <= 0) diff += 24 * 60;
     return Math.round((diff / 60) * 10) / 10;
+  };
+
+  // Gom giờ theo từng thứ từ `daySchedules` (state) thành array backend cần: [{ thu, gio_bat_dau, gio_ket_thuc }]
+  const buildSchedules = (form, schedulesState) => {
+    const days = form.days_of_week || [];
+    return days.map((d) => {
+      const s = (schedulesState && (schedulesState[d] || schedulesState[String(d)])) || {};
+      return {
+        thu: d,
+        gio_bat_dau: s.gio_bat_dau || form.gio_bat_dau || "08:00",
+        gio_ket_thuc: s.gio_ket_thuc || form.gio_ket_thuc || "12:00"
+      };
+    });
   };
 
   const singleShiftPreview = useMemo(() => {
@@ -150,16 +206,29 @@ export const ProjectsView = () => {
   }, [singleShiftForm.gio_bat_dau, singleShiftForm.gio_ket_thuc, singleShiftForm.luong_theo_gio]);
 
   const bulkShiftPreview = useMemo(() => {
-    const hoursPerShift = calculateShiftHours(bulkShiftForm.gio_bat_dau, bulkShiftForm.gio_ket_thuc);
     const rate = Number(bulkShiftForm.luong_theo_gio) || 0;
-    const salaryPerShift = Math.round(hoursPerShift * rate);
-    const numDays = bulkShiftForm.days_of_week?.length || 0;
+    const selectedDays = [...(bulkShiftForm.days_of_week || [])].sort((a, b) => {
+      // Sắp theo thứ tự T2 -> CN (CN = 0 nên đẩx cuối)
+      const orderA = a === 0 ? 7 : a;
+      const orderB = b === 0 ? 7 : b;
+      return orderA - orderB;
+    });
+    const perDay = selectedDays.map((day) => {
+      const sched = daySchedules[day] || { gio_bat_dau: "08:00", gio_ket_thuc: "12:00" };
+      const hours = calculateShiftHours(sched.gio_bat_dau, sched.gio_ket_thuc);
+      const salary = Math.round(hours * rate);
+      return { day, hours, salary };
+    });
+    const totalHours = Math.round(perDay.reduce((sum, d) => sum + d.hours, 0) * 10) / 10;
+    const weeklySalary = perDay.reduce((sum, d) => sum + d.salary, 0);
+    const numDays = selectedDays.length;
     return {
-      hoursPerShift,
-      salaryPerShift,
-      weeklySalary: salaryPerShift * numDays
+      perDay,
+      totalHours,
+      weeklySalary,
+      numDays
     };
-  }, [bulkShiftForm.gio_bat_dau, bulkShiftForm.gio_ket_thuc, bulkShiftForm.luong_theo_gio, bulkShiftForm.days_of_week]);
+  }, [bulkShiftForm.luong_theo_gio, bulkShiftForm.days_of_week, daySchedules]);
 
   // Tính toán thống kê lương/giờ theo tháng đã chọn
   const monthlyStats = useMemo(() => {
@@ -233,14 +302,13 @@ export const ProjectsView = () => {
     loadShifts();
   };
 
-  const loadShifts = () => {
+  const loadShifts = async () => {
     const query = selectedShiftProject !== "all" ? `?du_an_id=${selectedShiftProject}` : "";
-    api.getCaLamViec(query).then((res) => {
-      if (res.success) {
-        setShifts(res.data || []);
-        setShiftStats(res.stats || {});
-      }
-    });
+    const res = await api.getCaLamViec(query);
+    if (res.success) {
+      setShifts(res.data || []);
+      setShiftStats(res.stats || {});
+    }
   };
 
   useEffect(() => {
@@ -265,6 +333,17 @@ export const ProjectsView = () => {
       setProjectShiftStats({});
     }
   }, [selectedProjectId]);
+
+  // Refresh danh sách ca làm & stats của dự án đang xem chi tiết (nếu có)
+  const refreshProjectShifts = async () => {
+    if (selectedProjectId) {
+      const res = await api.getCaLamViec(`?du_an_id=${selectedProjectId}`);
+      if (res.success) {
+        setProjectShifts(res.data || []);
+        setProjectShiftStats(res.stats || {});
+      }
+    }
+  };
 
   // Các dự án Part-time
   const partTimeProjects = useMemo(() => {
@@ -319,7 +398,7 @@ export const ProjectsView = () => {
 
   // Handler mở Modal Ca Làm Nhanh
   const handleOpenSingleShiftModal = (defaultProjectId = "") => {
-    const pId = defaultProjectId || (partTimeProjects[0]?._id || "");
+    const pId = defaultProjectId || selectedProjectId || (partTimeProjects[0]?._id || "");
     const selectedProj = duAns.find((d) => d._id === pId);
     setSingleShiftForm({
       du_an_id: pId,
@@ -336,7 +415,7 @@ export const ProjectsView = () => {
 
   // Handler mở Modal Bulk Shift
   const handleOpenBulkShiftModal = () => {
-    const pId = partTimeProjects[0]?._id || "";
+    const pId = selectedProjectId || partTimeProjects[0]?._id || "";
     const selectedProj = duAns.find((d) => d._id === pId);
     setBulkShiftForm({
       du_an_id: pId,
@@ -349,6 +428,12 @@ export const ProjectsView = () => {
       den_ngay: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
       dia_diem: selectedProj?.dia_chi || "",
       ghi_chu: ""
+    });
+    // Khởi tạo giờ mặc định cho các thứ đã chọn (T2, T4, T6 theo mặc định)
+    setDaySchedules({
+      1: { gio_bat_dau: "08:00", gio_ket_thuc: "12:00" }, // T2
+      3: { gio_bat_dau: "08:00", gio_ket_thuc: "12:00" }, // T4
+      5: { gio_bat_dau: "08:00", gio_ket_thuc: "12:00" }  // T6
     });
     setShowBulkShiftModal(true);
   };
@@ -498,9 +583,10 @@ export const ProjectsView = () => {
       thoi_gian_ket_thuc: endIso
     });
     if (res.success) {
+      await refreshProjectShifts();
+      await loadShifts();
       setShowSingleShiftModal(false);
       showToast("Đã thêm ca làm việc và đồng bộ lên Lịch! 🏪", "success");
-      loadShifts();
     } else {
       showToast(res.message || "Lỗi thêm ca làm việc", "danger");
     }
@@ -517,11 +603,26 @@ export const ProjectsView = () => {
       showToast("Vui lòng chọn ít nhất 1 thứ trong tuần", "danger");
       return;
     }
-    const res = await api.bulkCreateCaLamViec(bulkShiftForm);
+    const schedulesPayload = buildSchedules(bulkShiftForm, daySchedules);
+    const firstSched = schedulesPayload[0] || {};
+    const res = await api.bulkCreateCaLamViec({
+      du_an_id: bulkShiftForm.du_an_id,
+      tieu_de: bulkShiftForm.tieu_de,
+      days_of_week: [...(bulkShiftForm.days_of_week || [])],
+      gio_bat_dau: firstSched.gio_bat_dau || bulkShiftForm.gio_bat_dau || "08:00",
+      gio_ket_thuc: firstSched.gio_ket_thuc || bulkShiftForm.gio_ket_thuc || "12:00",
+      luong_theo_gio: bulkShiftForm.luong_theo_gio,
+      tu_ngay: bulkShiftForm.tu_ngay,
+      den_ngay: bulkShiftForm.den_ngay,
+      dia_diem: bulkShiftForm.dia_diem,
+      ghi_chu: bulkShiftForm.ghi_chu,
+      schedules: schedulesPayload
+    });
     if (res.success) {
+      await refreshProjectShifts();
+      await loadShifts();
       setShowBulkShiftModal(false);
       showToast(res.message || "Đã thiết lập lịch làm hàng loạt thành công! 🎉", "success");
-      loadShifts();
     } else {
       showToast(res.message || "Lỗi thiết lập lịch", "danger");
     }
@@ -532,8 +633,80 @@ export const ProjectsView = () => {
     if (window.confirm("Bạn có chắc chắn muốn xóa ca làm này? Sự kiện trên lịch cũng sẽ được gỡ bỏ.")) {
       const res = await api.deleteCaLamViec(id);
       if (res.success) {
+        // 1. Xóa dòng khỏi danh sách ca làm việc ngay lập tức
+        setShifts(prev => prev.filter(item => item._id !== id));
+
+        // 2. Nếu đang xem chi tiết dự án, xóa khỏi projectShifts & tính lại projectShiftStats theo tháng
+        if (selectedProjectId) {
+          setProjectShifts(prev => prev.filter(item => item._id !== id));
+          const newProjectShifts = projectShifts.filter(s => s._id !== id);
+          const [year, monthNum] = selectedMonth.split('-').map(Number);
+          const selMonthIdx = monthNum - 1;
+          let tong_gio_da_lam = 0, luong_tich_luy = 0, tong_gio_toan_bo = 0, luong_du_kien_toan_bo = 0, so_ca_da_lam = 0, so_ca_sap_toi = 0, ca_tiep_theo = null;
+          const now = new Date();
+          newProjectShifts.forEach(sh => {
+            if (!sh.ngay_lam) return;
+            const d = new Date(sh.ngay_lam);
+            if (d.getFullYear() !== year || d.getMonth() !== selMonthIdx) return;
+            if (sh.trang_thai === 'nghi_phep') return;
+            const gio = Number(sh.so_gio_lam) || 0;
+            const projectRate = Number(sh.du_an_id?.luong_theo_gio) || 0;
+            const effectiveRate = Number(sh.luong_theo_gio) > 0 ? Number(sh.luong_theo_gio) : projectRate;
+            const tien = Number(sh.tien_luong_ca) > 0 ? Number(sh.tien_luong_ca) : Math.round(gio * effectiveRate);
+            tong_gio_toan_bo += gio;
+            luong_du_kien_toan_bo += tien;
+            if (sh.trang_thai === 'da_hoan_thanh') {
+              tong_gio_da_lam += gio;
+              luong_tich_luy += tien;
+              so_ca_da_lam += 1;
+            } else if (sh.trang_thai === 'chua_den') {
+              so_ca_sap_toi += 1;
+              if (!ca_tiep_theo && new Date(sh.thoi_gian_bat_dau) > now) ca_tiep_theo = sh;
+            }
+          });
+          setProjectShiftStats({
+            tong_gio_da_lam: Math.round(tong_gio_da_lam * 10) / 10,
+            luong_tich_luy,
+            tong_gio_toan_bo: Math.round(tong_gio_toan_bo * 10) / 10,
+            luong_du_kien_toan_bo,
+            so_ca_da_lam,
+            so_ca_sap_toi,
+            ca_tiep_theo
+          });
+        } else {
+          // 3. View danh sách: tính lại shiftStats tổng quan (không lọc tháng)
+          const newShifts = shifts.filter(s => s._id !== id);
+          let tong_gio_da_lam = 0, luong_tich_luy = 0, tong_gio_toan_bo = 0, luong_du_kien_toan_bo = 0, so_ca_da_lam = 0, so_ca_sap_toi = 0, ca_tiep_theo = null;
+          const now = new Date();
+          newShifts.forEach(sh => {
+            if (sh.trang_thai === 'nghi_phep') return;
+            const gio = Number(sh.so_gio_lam) || 0;
+            const projectRate = Number(sh.du_an_id?.luong_theo_gio) || 0;
+            const effectiveRate = Number(sh.luong_theo_gio) > 0 ? Number(sh.luong_theo_gio) : projectRate;
+            const tien = Number(sh.tien_luong_ca) > 0 ? Number(sh.tien_luong_ca) : Math.round(gio * effectiveRate);
+            tong_gio_toan_bo += gio;
+            luong_du_kien_toan_bo += tien;
+            if (sh.trang_thai === 'da_hoan_thanh') {
+              tong_gio_da_lam += gio;
+              luong_tich_luy += tien;
+              so_ca_da_lam += 1;
+            } else if (sh.trang_thai === 'chua_den') {
+              so_ca_sap_toi += 1;
+              if (!ca_tiep_theo && new Date(sh.thoi_gian_bat_dau) > now) ca_tiep_theo = sh;
+            }
+          });
+          setShiftStats({
+            tong_gio_da_lam: Math.round(tong_gio_da_lam * 10) / 10,
+            luong_tich_luy,
+            tong_gio_toan_bo: Math.round(tong_gio_toan_bo * 10) / 10,
+            luong_du_kien_toan_bo,
+            so_ca_da_lam,
+            so_ca_sap_toi,
+            ca_tiep_theo
+          });
+        }
+
         showToast("Đã xóa ca làm việc", "success");
-        loadShifts();
       } else {
         showToast(res.message || "Lỗi xóa ca làm", "danger");
       }
@@ -1301,7 +1474,7 @@ export const ProjectsView = () => {
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "14px" }}>
                   <div className="form-group">
                     <label style={{ fontWeight: 600, fontSize: "0.85rem", marginBottom: "6px", display: "block" }}>
-                      💰 Lương theo giờ (VNĐ/h) *
+                      <i className="bi bi-currency-dollar"></i> Lương theo giờ (VNĐ/h) *
                     </label>
                     <input
                       type="number"
@@ -1590,11 +1763,10 @@ export const ProjectsView = () => {
                   <label style={{ fontWeight: 600, fontSize: "0.85rem", marginBottom: "6px", display: "block" }}>
                     ⏱️ Giờ vào ca
                   </label>
-                  <input
-                    type="time"
-                    required
+                  <Time24Select
                     value={singleShiftForm.gio_bat_dau}
-                    onChange={(e) => setSingleShiftForm({ ...singleShiftForm, gio_bat_dau: e.target.value })}
+                    onChange={(v) => setSingleShiftForm({ ...singleShiftForm, gio_bat_dau: v })}
+                    required
                   />
                 </div>
 
@@ -1602,11 +1774,10 @@ export const ProjectsView = () => {
                   <label style={{ fontWeight: 600, fontSize: "0.85rem", marginBottom: "6px", display: "block" }}>
                     ⌛ Giờ tan ca
                   </label>
-                  <input
-                    type="time"
-                    required
+                  <Time24Select
                     value={singleShiftForm.gio_ket_thuc}
-                    onChange={(e) => setSingleShiftForm({ ...singleShiftForm, gio_ket_thuc: e.target.value })}
+                    onChange={(v) => setSingleShiftForm({ ...singleShiftForm, gio_ket_thuc: v })}
+                    required
                   />
                 </div>
               </div>
@@ -1614,7 +1785,7 @@ export const ProjectsView = () => {
               {/* Lương Theo Giờ & Xem trước tiền lương */}
               <div className="form-group mb-3">
                 <label style={{ fontWeight: 600, fontSize: "0.85rem", marginBottom: "6px", display: "flex", justifyContent: "space-between" }}>
-                  <span>💰 Lương theo giờ (VNĐ/h)</span>
+                  <span><i className="bi bi-currency-dollar"></i> Lương theo giờ (VNĐ/h)</span>
                   <span style={{ fontSize: "0.76rem", color: "var(--text-muted)", fontWeight: 400 }}>Mặc định theo nơi làm việc</span>
                 </label>
                 <input
@@ -1629,10 +1800,8 @@ export const ProjectsView = () => {
                   <div
                     style={{
                       marginTop: "8px",
-                      padding: "8px 12px",
-                      background: "rgba(16, 185, 129, 0.08)",
-                      border: "1px dashed rgba(16, 185, 129, 0.3)",
-                      borderRadius: "8px",
+                      padding: "10px 14px",
+                      background: "var(--neu-bg)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)", boxShadow: "inset 3px 3px 7px var(--neu-inset-dark), inset -3px -3px 7px var(--neu-inset-light)",
                       fontSize: "0.82rem",
                       color: "#10b981",
                       fontWeight: 600,
@@ -1691,12 +1860,8 @@ export const ProjectsView = () => {
         <div className="modal-overlay">
           <div className="modal-content" style={{ maxWidth: "560px" }}>
             <h3 style={{ fontSize: "1.25rem", fontWeight: "800", marginBottom: "6px" }}>
-              ⚡ Setup Lịch Tuần Hàng Loạt
+              <i className="bi bi-calendar-event"></i> Setup Lịch Tuần Hàng Loạt
             </h3>
-            <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: "18px" }}>
-              Thiết lập các ca làm việc cố định theo các thứ trong tuần cho cả tháng chỉ với 1 cú click!
-            </p>
-
             <form onSubmit={handleCreateBulkShift}>
               {/* Chọn Nơi Làm Việc Part-time */}
               <div className="form-group mb-3">
@@ -1729,7 +1894,7 @@ export const ProjectsView = () => {
               {/* Chọn Các Thứ Trong Tuần (Pills) */}
               <div className="form-group mb-3">
                 <label style={{ fontWeight: 700, fontSize: "0.85rem", marginBottom: "8px", display: "block" }}>
-                  📅 Chọn các thứ trong tuần đi làm *
+                  <i className="bi bi-calendar-range"></i> Chọn các thứ trong tuần đi làm *
                 </label>
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                   {DAYS_OF_WEEK.map((item) => {
@@ -1745,6 +1910,20 @@ export const ProjectsView = () => {
                             ? bulkShiftForm.days_of_week.filter((d) => d !== item.day)
                             : [...bulkShiftForm.days_of_week, item.day];
                           setBulkShiftForm({ ...bulkShiftForm, days_of_week: nextDays });
+
+                          // Cập nhật giờ theo từng thứ: thêm mới -> khởi tạo mặc định; bỏ chọn -> xóa
+                          setDaySchedules((prev) => {
+                            const next = { ...prev };
+                            if (exists) {
+                              delete next[item.day];
+                            } else if (!next[item.day]) {
+                              next[item.day] = {
+                                gio_bat_dau: bulkShiftForm.gio_bat_dau || "08:00",
+                                gio_ket_thuc: bulkShiftForm.gio_ket_thuc || "12:00"
+                              };
+                            }
+                            return next;
+                          });
                         }}
                         title={item.fullName}
                       >
@@ -1753,47 +1932,48 @@ export const ProjectsView = () => {
                     );
                   })}
                 </div>
-                <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "6px" }}>
-                  Đang chọn:{" "}
-                  {bulkShiftForm.days_of_week
-                    .map((d) => DAYS_OF_WEEK.find((item) => item.day === d)?.fullName)
-                    .join(", ") || "Chưa chọn thứ nào"}
-                </div>
               </div>
 
 
 
-              {/* Khung Giờ Bắt Đầu - Kết Thúc */}
+              {/* Khung Giờ Bắt Đầu - Kết Thúc (các thứ đã chọn) */}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "14px" }}>
-                <div className="form-group">
-                  <label style={{ fontWeight: 600, fontSize: "0.85rem", marginBottom: "6px", display: "block" }}>
-                    ⏱️ Giờ vào ca
-                  </label>
-                  <input
-                    type="time"
-                    required
-                    value={bulkShiftForm.gio_bat_dau}
-                    onChange={(e) => setBulkShiftForm({ ...bulkShiftForm, gio_bat_dau: e.target.value })}
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label style={{ fontWeight: 600, fontSize: "0.85rem", marginBottom: "6px", display: "block" }}>
-                    ⌛ Giờ tan ca
-                  </label>
-                  <input
-                    type="time"
-                    required
-                    value={bulkShiftForm.gio_ket_thuc}
-                    onChange={(e) => setBulkShiftForm({ ...bulkShiftForm, gio_ket_thuc: e.target.value })}
-                  />
-                </div>
+                {DAYS_OF_WEEK.filter((item) => bulkShiftForm.days_of_week.includes(item.day)).map((item) => {                  return (
+                    <div key={item.day} className="shift-day-card">
+                        <div style={{ fontWeight: 700, fontSize: "0.82rem", color: "var(--primary)" }}>{item.fullName}</div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                        <div style={{ fontWeight: 600, fontSize: "0.85rem", color: "var(--text-muted)" }}>Giờ vào ca</div>
+                        <Time24Select
+                          value={daySchedules[item.day]?.gio_bat_dau || "08:00"}
+                          onChange={(v) => setDaySchedules((prev) => {
+                            const next = { ...prev };
+                            if (next[item.day]) next[item.day].gio_bat_dau = v;
+                            else next[item.day] = { gio_bat_dau: v, gio_ket_thuc: "12:00" };
+                            return next;
+                          })}
+                          required
+                        />
+                        <div style={{ fontWeight: 600, fontSize: "0.85rem", color: "var(--text-muted)" }}>Giờ tan ca</div>
+                        <Time24Select
+                          value={daySchedules[item.day]?.gio_ket_thuc || "12:00"}
+                          onChange={(v) => setDaySchedules((prev) => {
+                            const next = { ...prev };
+                            if (next[item.day]) next[item.day].gio_ket_thuc = v;
+                            else next[item.day] = { gio_bat_dau: "08:00", gio_ket_thuc: v };
+                            return next;
+                          })}
+                          required
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
 
               {/* Lương Theo Giờ & Dự tính */}
               <div className="form-group mb-3">
                 <label style={{ fontWeight: 600, fontSize: "0.85rem", marginBottom: "6px", display: "flex", justifyContent: "space-between" }}>
-                  <span>💰 Lương theo giờ (VNĐ/h)</span>
+                  <span><i className="bi bi-currency-dollar"></i> Lương theo giờ (VNĐ/h)</span>
                   <span style={{ fontSize: "0.76rem", color: "var(--text-muted)", fontWeight: 400 }}>Mặc định theo nơi làm việc</span>
                 </label>
                 <input
@@ -1808,10 +1988,8 @@ export const ProjectsView = () => {
                   <div
                     style={{
                       marginTop: "8px",
-                      padding: "8px 12px",
-                      background: "rgba(16, 185, 129, 0.08)",
-                      border: "1px dashed rgba(16, 185, 129, 0.3)",
-                      borderRadius: "8px",
+                      padding: "10px 14px",
+                      background: "var(--neu-bg)", border: "1px solid var(--border-color)", borderRadius: "var(--radius-sm)", boxShadow: "inset 3px 3px 7px var(--neu-inset-dark), inset -3px -3px 7px var(--neu-inset-light)",
                       fontSize: "0.82rem",
                       color: "#10b981",
                       fontWeight: 600,
@@ -1821,12 +1999,8 @@ export const ProjectsView = () => {
                     }}
                   >
                     <div style={{ display: "flex", justifyContent: "space-between" }}>
-                      <span>⏱️ Mỗi ca: {bulkShiftPreview.hoursPerShift} giờ</span>
-                      <span>💰 Mỗi ca: {bulkShiftPreview.salaryPerShift.toLocaleString("vi-VN")} đ</span>
-                    </div>
-                    <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px dashed rgba(16, 185, 129, 0.2)", paddingTop: "4px" }}>
-                      <span>📅 {bulkShiftForm.days_of_week.length} ca / tuần</span>
-                      <span>💵 Thu nhập tuần: {bulkShiftPreview.weeklySalary.toLocaleString("vi-VN")} đ</span>
+                      <span><i className="bi bi-clock"></i> Tổng số giờ / tuần: {bulkShiftPreview.totalHours} giờ</span>
+                      <span><i className="bi bi-currency-dollar"></i> Thu nhập dự kiến / tuần: {bulkShiftPreview.weeklySalary.toLocaleString("vi-VN")} đ</span>
                     </div>
                   </div>
                 )}
@@ -1836,7 +2010,7 @@ export const ProjectsView = () => {
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "14px" }}>
                 <div className="form-group">
                   <label style={{ fontWeight: 600, fontSize: "0.85rem", marginBottom: "6px", display: "block" }}>
-                    📅 Áp dụng từ ngày *
+                    <i className="bi bi-calendar-range"></i> Áp dụng từ ngày *
                   </label>
                   <input
                     type="date"
@@ -1848,7 +2022,7 @@ export const ProjectsView = () => {
 
                 <div className="form-group">
                   <label style={{ fontWeight: 600, fontSize: "0.85rem", marginBottom: "6px", display: "block" }}>
-                    📅 Đến ngày *
+                    <i className="bi bi-calendar-range"></i> Đến ngày *
                   </label>
                   <input
                     type="date"
@@ -1862,14 +2036,13 @@ export const ProjectsView = () => {
               <div
                 style={{
                   padding: "10px 14px",
-                  borderRadius: "10px",
-                  background: "rgba(16, 185, 129, 0.08)",
+                  borderRadius: "var(--radius-sm)", background: "var(--neu-bg)", border: "1px solid var(--border-color)", boxShadow: "inset 3px 3px 7px var(--neu-inset-dark), inset -3px -3px 7px var(--neu-inset-light)",
                   fontSize: "0.8rem",
                   color: "var(--text-muted)",
                   marginBottom: "18px"
                 }}
               >
-                🚀 Hệ thống sẽ tự động tạo tất cả các ca làm việc khớp với các thứ đã chọn trong khoảng thời gian trên và đồng bộ toàn bộ lên trang Lịch.
+                <i className="bi bi-rocket"></i> Hệ thống sẽ tự động tạo tất cả các ca làm việc khớp với các thứ đã chọn trong khoảng thời gian trên và đồng bộ toàn bộ lên trang Lịch.
               </div>
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: "12px" }}>
@@ -1877,7 +2050,7 @@ export const ProjectsView = () => {
                   Hủy
                 </button>
                 <button type="submit" className="btn-primary">
-                  Tạo Hàng Loạt & Đồng Bộ Lịch
+                  Tạo Lịch Làm
                 </button>
               </div>
             </form>

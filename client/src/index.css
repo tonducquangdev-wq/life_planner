@@ -3698,13 +3698,13 @@ tbody td {
   margin-bottom: 4px;
 }
 
-/* Day Pills in Bulk Setup */
+/* Day Pills in Bulk Setup — Neumorphism */
 .day-pill-btn {
   width: 40px;
   height: 40px;
   border-radius: 50%;
   border: 1px solid var(--border-color);
-  background: var(--bg-surface);
+  background: var(--neu-bg);
   color: var(--text-muted);
   font-size: 0.85rem;
   font-weight: 700;
@@ -3712,14 +3712,65 @@ tbody td {
   display: flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 5px 5px 10px var(--neu-shadow-dark),
+              -5px -5px 10px var(--neu-shadow-light);
   transition: all 0.15s ease;
+}
+
+.day-pill-btn:active {
+  box-shadow: inset 3px 3px 7px var(--neu-inset-dark),
+              inset -3px -3px 7px var(--neu-inset-light);
 }
 
 .day-pill-btn.active {
   background: var(--primary);
   color: #ffffff;
   border-color: var(--primary);
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+  box-shadow: inset 3px 3px 7px rgba(0, 0, 0, 0.22),
+              inset -3px -3px 7px rgba(255, 255, 255, 0.18),
+              0 4px 12px rgba(37, 99, 235, 0.35);
+}
+
+/* Modal 4 — shift day card (raised Neu) & recessed time input */
+.shift-day-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-top: 6px;
+  border-radius: var(--radius-sm);
+  background: var(--neu-bg);
+  border: 1px solid var(--border-color);
+  box-shadow: 5px 5px 10px var(--neu-shadow-dark),
+              -5px -5px 10px var(--neu-shadow-light);
+}
+
+.neu-time-input {
+  width: 100%;
+  padding: 8px 12px !important;
+  border-radius: 12px !important;
+  border: 1px solid transparent !important;
+  outline: none !important;
+  background: var(--neu-bg) !important;
+  box-shadow: inset 3px 3px 6px var(--neu-inset-dark),
+              inset -3px -3px 6px var(--neu-inset-light) !important;
+  color: var(--text-main) !important;
+  font-size: 0.9rem !important;
+  box-sizing: border-box;
+}
+.neu-time-input:focus {
+  box-shadow: inset 3px 3px 6px var(--neu-inset-dark),
+              inset -3px -3px 6px var(--neu-inset-light),
+              0 0 0 2px rgba(37, 99, 235, 0.45) !important;
+  border-color: var(--primary) !important;
+}
+[data-theme='dark'] .neu-time-input,
+[data-bs-theme='dark'] .neu-time-input {
+  background: var(--bg-recessed) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: inset 3px 3px 6px rgba(0, 0, 0, 0.8),
+              inset -1px -1px 3px rgba(255, 255, 255, 0.04) !important;
 }
 
 /* ============================================================
